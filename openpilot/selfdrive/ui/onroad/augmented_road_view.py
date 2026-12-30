@@ -115,6 +115,11 @@ class AugmentedRoadView(CameraView, AugmentedRoadViewSP):
     rl.draw_rectangle_lines_ex(rect, UI_BORDER_SIZE, rl.BLACK)
     border_roundness = 0.12
     border_color = BORDER_COLORS.get(ui_state.status, BORDER_COLORS[UIStatus.DISENGAGED])
+    sm = ui_state.sm
+    cs = sm['carState']
+    if cs.cruiseState.enabled and not cs.brakePressed and not cs.gasPressed:
+      if cs.aEgo < -0.35 or sm['carControl'].actuators.accel < -0.35:
+        border_color = rl.Color(0xFF, 0x8C, 0x00, 0xFF)  # Auto decelerating -> Orange
     border_rect = rl.Rectangle(rect.x + UI_BORDER_SIZE, rect.y + UI_BORDER_SIZE,
                                rect.width - 2 * UI_BORDER_SIZE, rect.height - 2 * UI_BORDER_SIZE)
     rl.draw_rectangle_rounded_lines_ex(border_rect, border_roundness, 10, UI_BORDER_SIZE, border_color)
