@@ -118,7 +118,7 @@ class AugmentedRoadView(CameraView, AugmentedRoadViewSP):
     border_color = BORDER_COLORS.get(ui_state.status, BORDER_COLORS[UIStatus.DISENGAGED])
     sm = ui_state.sm
     cs = sm['carState']
-    if not cs.cruiseState.enabled and UIStateSP.lateral_active(ui_state):
+    if not cs.cruiseState.enabled and UIStateSP.lateral_active(ui_state) and not cs.steeringPressed:
       border_color = BORDER_COLORS.get(UIStatus.LAT_ONLY, rl.Color(0x00, 0xC8, 0xC8, 0xFF))
     if cs.cruiseState.enabled and not cs.brakePressed and not cs.gasPressed:
       if cs.aEgo < -0.35 or sm['carControl'].actuators.accel < -0.35:
