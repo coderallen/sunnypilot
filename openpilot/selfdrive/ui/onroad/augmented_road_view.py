@@ -1,4 +1,5 @@
 from openpilot.selfdrive.ui.sunnypilot.ui_state import UIStateSP
+import math
 import numpy as np
 import raylib_nb as rl
 from openpilot.cereal import log
@@ -118,15 +119,77 @@ class AugmentedRoadView(CameraView, AugmentedRoadViewSP):
     border_color = BORDER_COLORS.get(ui_state.status, BORDER_COLORS[UIStatus.DISENGAGED])
     sm = ui_state.sm
     cs = sm['carState']
+    is_marquee = False
+
+    if cs.cruiseState.enabled and not cs.steeringPressed:
+      is_marquee = True
     if not cs.cruiseState.enabled and UIStateSP.lateral_active(ui_state) and not cs.steeringPressed:
       border_color = BORDER_COLORS.get(UIStatus.LAT_ONLY, rl.Color(0x00, 0xC8, 0xC8, 0xFF))
+      is_marquee = True
     if cs.cruiseState.enabled and not cs.brakePressed and not cs.gasPressed:
       if cs.aEgo < -0.35 or sm['carControl'].actuators.accel < -0.35:
         border_color = rl.Color(0xFF, 0x8C, 0x00, 0xFF)  # Auto decelerating -> Orange
+        is_marquee = True
+
     border_rect = rl.Rectangle(rect.x + UI_BORDER_SIZE, rect.y + UI_BORDER_SIZE,
                                rect.width - 2 * UI_BORDER_SIZE, rect.height - 2 * UI_BORDER_SIZE)
-    rl.draw_rectangle_rounded_lines_ex(border_rect, border_roundness, 10, UI_BORDER_SIZE, border_color)
 
+    if not is_marquee:
+      rl.draw_rectangle_rounded_lines_ex(border_rect, border_roundness, 10, UI_BORDER_SIZE, border_color)
+      return
+
+    # 缓存圆角轨道采样点，保证四角圆弧 100% 闭合且零卡顿
+    rect_key = (border_rect.x, border_rect.y, border_rect.width, border_rect.height)
+    if getattr(self, "_marquee_key", None) != rect_key:
+      self._marquee_key = rect_key
+      x, y, w, h = rect_key
+      thick = float(UI_BORDER_SIZE)
+      ix, iy, iw, ih = x + thick * 0.5, y + thick * 0.5, w - thick, h - thick
+      r = min(iw, ih) * border_roundness * 0.5
+      pts = []
+      corner_steps = 8
+      edge_steps = 12
+      corners = [
+        (ix + iw - r, iy + r, -math.pi / 2, 0.0),
+        (ix + iw - r, iy + ih - r, 0.0, math.pi / 2),
+        (ix + r, iy + ih - r, math.pi / 2, math.pi),
+        (ix + r, iy + r, math.pi, 3 * math.pi / 2),
+      ]
+      for idx, (cx, cy, a0, a1) in enumerate(corners):
+        for s in range(corner_steps):
+          ang = a0 + (a1 - a0) * (s / corner_steps)
+          pts.append((cx + r * math.cos(ang), cy + r * math.sin(ang)))
+        nx, ny, na0, _ = corners[(idx + 1) % 4]
+        p_start = (cx + r * math.cos(a1), cy + r * math.sin(a1))
+        p_end = (nx + r * math.cos(na0), ny + r * math.sin(na0))
+        for s in range(edge_steps):
+          frac = s / edge_steps
+          pts.append((p_start[0] + (p_end[0] - p_start[0]) * frac,
+                      p_start[1] + (p_end[1] - p_start[1]) * frac))
+      self._marquee_pts = pts
+
+    t = rl.get_time() * 3.2
+    thick = float(UI_BORDER_SIZE)
+    base_col = rl.Color(int(border_color.r * 0.28), int(border_color.g * 0.28), int(border_color.b * 0.28), 255)
+    glow_col = rl.Color(min(255, int(border_color.r * 0.5 + 165)),
+                        min(255, int(border_color.g * 0.5 + 165)),
+                        min(255, int(border_color.b * 0.5 + 165)), 255)
+
+    pts = self._marquee_pts
+    n = len(pts)
+    for i in range(n):
+      p1 = pts[i]
+      p2 = pts[(i + 1) % n]
+      phase = (i / n) * 2 * math.pi
+      w_glow = (0.5 + 0.5 * math.cos(phase - t)) ** 4.0
+      col = rl.Color(
+        int(base_col.r + (glow_col.r - base_col.r) * w_glow),
+        int(base_col.g + (glow_col.g - base_col.g) * w_glow),
+        int(base_col.b + (glow_col.b - base_col.b) * w_glow),
+        255
+      )
+      rl.draw_line_ex(rl.Vector2(p1[0], p1[1]), rl.Vector2(p2[0], p2[1]), thick, col)
+      rl.draw_circle_v(rl.Vector2(p1[0], p1[1]), thick * 0.5, col)
   def _switch_stream_if_needed(self, sm):
     if sm['carParams'].openpilotLongitudinalControl and WIDE_CAM in self.available_streams:
       v_ego = sm['carState'].vEgo
