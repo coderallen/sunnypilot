@@ -144,7 +144,7 @@ class AugmentedRoadView(CameraView, AugmentedRoadViewSP):
       self._marquee_key = rect_key
       x, y, w, h = rect_key
       thick = float(UI_BORDER_SIZE)
-      ix, iy, iw, ih = x + thick * 0.5, y + thick * 0.5, w - thick, h - thick
+      ix, iy, iw, ih = x - thick * 0.5, y - thick * 0.5, w + thick, h + thick
       r = min(iw, ih) * border_roundness * 0.5
       pts = []
       corner_steps = 8
